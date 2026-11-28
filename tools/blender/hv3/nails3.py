@@ -38,14 +38,17 @@ TUCK_PROX = 0.0    # the plate runs this far under the proximal fold (hidden)
 TUCK_SIDE = 0.08  # ... and under the side folds
 FREE = 2.6         # free edge past the hyponychium (mm), the render default
 FREE_SLOPE = 0.15  # past the hyponychium the plate keeps this much of the bed's downward slope
-TIP_ROUND = 0.95   # free edge outline: 0 square .. 1 full half-ellipse
+TIP_EXP = 2.6      # free edge outline: the superellipse exponent of its rounded end (2 = round, higher = squarer)
+TIP_DEPTH = 0.60   # ... and how far back its corners round, x the plate's half width (g-tips: was 0.75 at
+                   # exponent 2.3, an oval that read as pointy; now round-to-squoval, as on a manicured nail)
 GROOVE_K = 0.42    # blend radius of the groove walls
 ARCH = 0.010       # longitudinal convexity of the plate: mm drop per mm^2 from the bed's middle
 LIP_PROX = 0.12    # the proximal fold's lip above the original skin (mm)
 LIP_SIDE = 0.06    # the lateral folds' rise
 LIP_W = 0.90       # their width (mm, outside the outline)
-FREE_INSET = 0.45  # mm: the free edge's sides step in by the folds' overlap
-FREE_NARROW = 0.20 # past the hyponychium the plate narrows by this fraction over 3 mm
+FREE_INSET = TUCK_SIDE  # mm: the free edge's sides step in by what the side folds hid (g-tips: was 0.45)
+# (g-tips: the free edge no longer narrows past the hyponychium, FREE_NARROW 0.20 before: it keeps the
+# plate's width, its sides parallel, then the rounded end)
 SKIN_CAP = 0.90    # plate half width <= this x the finger's half width (toward the tip)
 
 
@@ -133,17 +136,15 @@ class NailUnit:
 
     # ---- plate geometry -----------------------------------------------------------
     def hw(self, y):
-        t = np.clip((y - self.yc) / (self.yh - self.yc), 0, 1.4)
+        t = np.clip((y - self.yc) / (self.yh - self.yc), 0, 1.0)
         base = self.hw0 * (1 - TAPER * t)
         cap = SKIN_CAP * np.interp(np.minimum(y, self.yh), self.ys_w, self.side_w, left=1e9)
         hw = np.minimum(base, cap)
-        # past the hyponychium the free edge narrows gently over 3 mm (its
-        # corners stay inside the pulp's silhouette at the default length),
-        # then runs on straight: no neck on a long nail
+        # past the hyponychium the free edge keeps the plate's width (its sides
+        # run on parallel), stepping in only by what the side folds hid, so
+        # its edge continues the visible bed's edge
         past = np.clip(np.asarray(y, dtype=np.float64) - self.yh, 0.0, None)
-        # (and steps in by the side folds' overlap, so its edge continues the
-        # visible bed's edge instead of stepping out past the folds)
-        return hw * (1.0 - FREE_NARROW * smoothstep(0.0, 3.0, past)) - FREE_INSET * smoothstep(0.0, 1.2, past)
+        return hw - FREE_INSET * smoothstep(0.0, 1.2, past)
 
     def z_centre(self, y):
         ym = 0.5 * (self.yc + self.yh)
@@ -183,9 +184,13 @@ class NailUnit:
         """The free edge outline: y at which the plate ends, per x."""
         hw = float(self.hw(self.yh))
         u = np.clip(np.abs(x) / hw, 0, 1)
-        e = 2.0 + 6.0 * (1 - TIP_ROUND)        # superellipse exponent
-        depth = min(free + 0.8, hw * 0.75)       # how far the rounding reaches back
+        e = TIP_EXP
+        depth = self.tip_depth(free)
         return self.yh + free - depth * (1 - (1 - u ** e) ** (1 / e))
+
+    def tip_depth(self, free):
+        """How far back from the tip the free edge's corners round (mm)."""
+        return min(free + 0.8, float(self.hw(self.yh)) * TIP_DEPTH)
 
     # ---- the groove (SDF) ------------------------------------------------------------
     def local(self, P):
