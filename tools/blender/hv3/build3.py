@@ -641,7 +641,7 @@ def build_nail(f, nu, T, rig, morph):
     bpy.context.view_layer.update()
     sag = nails3.CUT_ARC * nu.hw0
     def d_tip(L):
-        return min(L + 0.8, nu.hw(nu.yh + L) * 0.75)
+        return nu.tip_depth(L)
     obj['nailFrame'] = 1
     # the nail shader's 'contact line' (a dark 1-2 px line where it thinks the
     # plate meets a fold) is placed from nailHalf.y and the cuticle arc. v3's
